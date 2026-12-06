@@ -1,0 +1,47 @@
+name: VisualCI
+
+# Renders every stock PDF template from the same data (tests/Feature/Visual/PdfGalleryTest.php)
+# and sends the PDFs to VisualCI, which shows the pages a pull request changes for review.
+on:
+    push:
+        branches:
+            - '3.x'
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: visualci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    pdfs:
+        runs-on: ubuntu-latest
+        env:
+            extensions: bcmath, curl, dom, gd, imagick, json, libxml, mbstring, pcntl, pdo, pdo_mysql, zip
+        steps:
+            - uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: 8.4
+                  extensions: ${{ env.extensions }}
+                  coverage: none
+                  tools: composer
+
+            - uses: ramsey/composer-install@4.0.0
+
+            - name: Render the PDF templates
+              run: vendor/bin/pest tests/Feature/Visual
+              env:
+                  VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+
+            - uses: DocSpring/visualci/clients/github-action@v0.2.33
+              if: ${{ !cancelled() }}
+              with:
+                  token: ${{ secrets.VISUALCI_TOKEN }}
+                  upload: visualci-out
